@@ -28,13 +28,15 @@ To update, `git pull`. Within half a minute the extension notices its files have
 
 ### Downloadinh (for `Shift+D`)
 
-`Shift+D` hands tunes to [Downloadinh](https://github.com/andyd94/downloadinh)'s queue, so Downloadinh has to be running on the same Mac:
+`Shift+D` hands tunes to [Downloadinh](https://github.com/andyd94/downloadinh)'s queue, so Downloadinh has to be running, on the same Mac unless you say otherwise:
 
 ```
 downloadinh serve
 ```
 
-Set it up as its README says (slskd, Spotify and Telegram details go in its `downloadinh.toml`). Nothing is configured in the extension; it talks to `http://127.0.0.1:5031`.
+Set it up as its README says (slskd, Spotify and Telegram details go in its `downloadinh.toml`). With nothing configured the extension talks to `http://127.0.0.1:5031`.
+
+To queue tunes from another computer (say a work laptop, with Downloadinh on the one at home), open the popup on that computer and fill in **Downloadinh address** with the serving Mac's Tailscale address, e.g. `http://100.106.223.45:5031` (its Tailscale name works too: `andys-macbook-pro-2`). `http://` and `:5031` are added if you leave them out. The setting is per machine (it isn't synced), so the serving Mac keeps its field empty. Downloadinh has to accept connections from the tailnet for this, not only from `localhost`.
 
 ## Ratio filter
 
@@ -113,7 +115,8 @@ When nothing is playing, `s` and `Shift+D` take the highlighted text instead, e.
 | --- | --- |
 | dinhscogvery status says it couldn't reach either address | You're off the tailnet and nothing is serving on `127.0.0.1:8000`. |
 | Toast: downloadinh isn't running | Start it with `downloadinh serve` and press `Shift+D` again. |
-| Toast: downloadinh needs a pick | Downloadinh wasn't sure of the artist or title. Open http://localhost:5031 and pick or correct it. |
+| Toast: downloadinh on ... can't be reached | The popup's Downloadinh address points at another computer and it didn't answer within 15 seconds: it's asleep, Tailscale is off on either end, or Downloadinh there only listens on `localhost`. |
+| Toast: downloadinh needs a pick | Downloadinh wasn't sure of the artist or title. Open its page (http://localhost:5031, or the address in the popup) and pick or correct it. |
 | `a` or `d` on Discogs opens a background tab | Expected fallback when the embedded player is signed out. |
 | `a` or `d` stops working everywhere | YouTube changed its internal request; the toast says why. |
 | Keys do nothing after an update | The tab was playing when the update landed and hasn't been refreshed yet. Refresh it. |

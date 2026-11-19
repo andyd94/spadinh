@@ -191,6 +191,39 @@ function spadinhRequestDownload(title, artist) {
     spadinhSend({ action: "downloadTrack", title: title, artist: artist });
 }
 
+// Where Downloadinh answers when no address is set: this computer.
+const SPADINH_DOWNLOADINH_LOCAL_URL = "http://127.0.0.1:5031";
+
+// The "Downloadinh address" setting as a base address to fetch from: trimmed, http:// when no
+// scheme was typed, :5031 when no port was (an https:// address keeps its own port), no trailing
+// slash. "" for nothing typed, null for something that isn't an address.
+function spadinhNormaliseDownloadinhUrl(value) {
+    const typed = (value || "").trim();
+
+    if (!typed) {
+        return "";
+    }
+
+    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed);
+
+    try {
+        const url = new URL(hasScheme ? typed : "http://" + typed);
+
+        if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) {
+            return null;
+        }
+
+        // A typed ":80" is kept: URL drops a scheme's default port, so the text is asked instead.
+        if (url.protocol === "http:" && !url.port && !/:\d+$/.test(typed.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[\/?#]/)[0])) {
+            url.port = "5031";
+        }
+
+        return (url.origin + url.pathname).replace(/\/+$/, "");
+    } catch (error) {
+        return null;
+    }
+}
+
 // The playlist `d` saves to, matched by name (any case); created private on first use.
 const YT_DOWNLOADS_PLAYLIST = "Downloads";
 

@@ -765,7 +765,8 @@ function readPlayerState() {
 // --- Downloading ---------------------------------------------------------------------------------
 //
 // Shift+D on a Discogs page, in its player, or on YouTube: the tune is added to Downloadinh's
-// queue (github.com/andyd94/downloadinh, `downloadinh serve`, this Mac only). Downloadinh does
+// queue (github.com/andyd94/downloadinh, `downloadinh serve`; on this Mac unless the popup's
+// "Downloadinh address" names another computer, see `getDownloadinhUrl`). Downloadinh does
 // the rest - working out artist and title, Soulseek through slskd, DeezLoadApp if that has no
 // lossless copy, the fake-lossless check, AIFF conversion and the import into Music - and shows
 // it all on its own page. From here the tune is handed over and then watched for a while, so the
@@ -776,7 +777,11 @@ function readPlayerState() {
 // has the one cleaner, checks the name against Spotify, and holds a doubtful one on its page for
 // a pick rather than searching for the wrong thing.
 
-const DOWNLOADINH_URL = "http://127.0.0.1:5031";
+const DOWNLOADINH_URL = SPADINH_DOWNLOADINH_LOCAL_URL;
+// A Downloadinh on another computer gets this long to answer before it counts as unreachable: a
+// sleeping Mac or a tailnet that's off doesn't refuse the connection, it just never answers.
+// Local requests aren't timed, as before.
+const DOWNLOADINH_REMOTE_TIMEOUT_MS = 15 * 1000;
 const DOWNLOADINH_POLL_MS = 2000;
 const DOWNLOADINH_WATCH_MS = 20 * 60 * 1000;
 const DOWNLOADINH_CLEAN_TIMEOUT_MS = 1500;
@@ -808,7 +813,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
 });
 
+// Where Downloadinh is: the popup's "Downloadinh address", else this computer. Kept in
+// chrome.storage.local, not sync, so each machine has its own answer.
+async function getDownloadinhUrl() {
+    const result = await chrome.storage.local.get(["downloadinhUrl"]);
+
+    return spadinhNormaliseDownloadinhUrl(result.downloadinhUrl) || DOWNLOADINH_URL;
+}
+
+// "andys-macbook-pro:5031", for a toast.
+function downloadinhPlace(baseUrl) {
+    return isLocalBaseUrl(baseUrl) ? "localhost:5031" : baseUrl.replace(/^http:\/\//, "");
+}
+
 async function downloadinhFetch(path, body, timeoutMs) {
+    const baseUrl = await getDownloadinhUrl();
+    const remote = !isLocalBaseUrl(baseUrl);
     let response;
 
     try {
@@ -818,12 +838,17 @@ async function downloadinhFetch(path, body, timeoutMs) {
             body: JSON.stringify(body)
         };
 
-        if (timeoutMs) {
-            options.signal = AbortSignal.timeout(timeoutMs);
+        if (timeoutMs || remote) {
+            options.signal = AbortSignal.timeout(timeoutMs || DOWNLOADINH_REMOTE_TIMEOUT_MS);
         }
 
-        response = await fetch(DOWNLOADINH_URL + path, options);
+        response = await fetch(baseUrl + path, options);
     } catch (error) {
+        if (remote) {
+            throw new Error("downloadinh on " + downloadinhPlace(baseUrl) +
+                " can't be reached - is that computer awake, Tailscale on, and downloadinh serving there?");
+        }
+
         throw new Error("downloadinh isn't running - start it with: downloadinh serve");
     }
 
@@ -872,7 +897,7 @@ async function cleanViaDownloadinh(item) {
 
 // Follows one job on Downloadinh's list, reporting each change of stage and then the outcome.
 // Tunes are taken one at a time and a download can sit in someone's queue, so this gives up
-// quietly after a while; the page at DOWNLOADINH_URL has the rest. The extension call each round
+// quietly after a while; Downloadinh's own page has the rest. The extension call each round
 // is what keeps the service worker from being put to sleep between polls.
 async function watchDownloadinhJob(jobId, report) {
     const deadline = Date.now() + DOWNLOADINH_WATCH_MS;
@@ -900,7 +925,7 @@ async function watchDownloadinhJob(jobId, report) {
 
         // Anything else is an outcome, "choose" included: Downloadinh is holding the tune for a pick.
         if (job.status !== "queued" && job.status !== "working") {
-            report(downloadinhOutcome(job));
+            report(downloadinhOutcome(job, downloadinhPlace(await getDownloadinhUrl())));
             return;
         }
 
@@ -929,7 +954,7 @@ function downloadinhProgress(job, jobs) {
     return "downloadinh: " + tune + " - " + (job.detail || job.stage || "starting") + percent + "…";
 }
 
-function downloadinhOutcome(job) {
+function downloadinhOutcome(job, place) {
     const tune = job.tune || job.line;
 
     if (job.status === "done") {
@@ -944,7 +969,7 @@ function downloadinhOutcome(job) {
         // The first sentence of the reason; the page has the rest, and the suggestions.
         const why = (job.detail || "").replace(/^Not searched:\s*/i, "").split(/\.\s/)[0].replace(/\.$/, "");
 
-        return "downloadinh: needs a pick for " + tune + (why ? " (" + why + ")" : "") + " - open localhost:5031";
+        return "downloadinh: needs a pick for " + tune + (why ? " (" + why + ")" : "") + " - open " + place;
     }
 
     if (job.status === "missing") {
@@ -1329,7 +1354,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 async function codeFingerprint() {
     const manifest = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
     const files = new Set(["manifest.json", manifest.background.service_worker, manifest.action.default_popup,
-        "scripts/_shared.js", "popup/popup.js", "popup/dinhscogvery.js", "css/popup.css"]);
+        "scripts/_shared.js", "popup/popup.js", "popup/dinhscogvery.js", "popup/downloadinh.js", "css/popup.css"]);
 
     for (const entry of manifest.content_scripts || []) {
         for (const file of (entry.js || []).concat(entry.css || [])) {

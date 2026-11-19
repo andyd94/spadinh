@@ -3,6 +3,8 @@
         <link rel="stylesheet" href="/css/popup.css">
         <script src="popup.js"></script>
         <script src="dinhscogvery.js"></script>
+        <script src="/scripts/_shared.js"></script>
+        <script src="downloadinh.js"></script>
         <title>Spadinh</title>
     </head>
     <body>
@@ -59,6 +61,16 @@
 
                 <span></span>
                 <small id="dcv-status" class="text-centre" title="Click to re-sync the passed/revisit lists and mark the page again"></small>
+            </section>
+
+            <section class="form-grid">
+                <label for="downloadinh-url">
+                    Downloadinh address:
+                </label>
+                <input id="downloadinh-url" type="url" spellcheck="false">
+
+                <span></span>
+                <small id="downloadinh-hint">Leave empty when Downloadinh runs on this computer. On another computer, enter its Tailscale address, e.g. http://100.106.223.45:5031</small>
             </section>
         </main>
     </body>

@@ -594,9 +594,24 @@ function slimDcvDetail(detail, revisitListId) {
 function slimDcvRow(item, revisitListId) {
     const community = item.community || {};
 
+    const listing = item.listing;
+
     return {
         id: item.id,
         masterId: item.master_id,
+        // Named for the seller page's blind-buys list, which shows the whole mirrored stock and
+        // not just the listings on the page.
+        artists: item.artists,
+        title: item.title,
+        year: item.released_year,
+        listing: listing ? {
+            price: listing.price,
+            currency: listing.currency,
+            condition: listing.condition,
+            sleeve: listing.sleeve_condition,
+            copies: listing.copies,
+            url: listing.url
+        } : null,
         have: community.have,
         want: community.want,
         rating: community.rating_avg,

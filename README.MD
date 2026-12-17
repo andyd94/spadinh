@@ -85,6 +85,7 @@ A bar in the bottom-left corner of the page:
 - While either is on, rows dinhscogvery doesn't know are hidden too.
 - It shows how many rows are left (`4 of 17`) and what the ratio filter is hiding, with a × to show those rows again.
 - The dot turns teal while anything is hidden. Click it to collapse the bar.
+- On a seller page, **blind buys: N** opens a list of every blind buy in the seller's whole mirrored stock, not just the page on screen: no clips, not owned, not passed, highest taste first, then cheapest. Each line shows the taste percentile, artist – title (year), price, condition and styles, and links to the listing. Seen records are dimmed.
 
 ### Connection
 

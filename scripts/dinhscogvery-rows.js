@@ -42,6 +42,10 @@ let dcvRowsRatioState = null;
 // growing index for search results, with the ids already asked for.
 const dcvRowsByPage = new Map();
 const dcvRowsSearchIndex = { byId: new Map(), byMaster: new Map(), requested: new Set() };
+// The seller page's blind-buys list: every listing of the seller's that dinhscogvery has mirrored
+// with no clips on the release or its master, not owned and not passed, closest to my taste first.
+const DCV_BLIND_ID = "spadinh-dcv-blind";
+
 // What each decorated row showed, for the ratio filter.
 const dcvRowsInfo = new WeakMap();
 let dcvRowsTimer = null;
@@ -158,6 +162,16 @@ async function dcvRowsBuildBar() {
     ratio.addEventListener("click", () => dcvRowsRatioFilter(0));
     body.appendChild(ratio);
 
+    // Seller pages only: opens the blind-buys list over the seller's whole mirrored stock.
+    const blind = document.createElement("button");
+
+    blind.type = "button";
+    blind.className = "blind";
+    blind.title = "every listing of this seller's with no clips that you don't own or have passed, closest to your taste first";
+    blind.hidden = true;
+    blind.addEventListener("click", dcvBlindToggle);
+    body.appendChild(blind);
+
     bar.appendChild(body);
     document.body.appendChild(bar);
     dcvRowsUpdateBar();
@@ -180,6 +194,147 @@ function dcvRowsUpdateBar() {
         : "";
     ratio.hidden = ratio.textContent === "";
     bar.classList.toggle("active", anyOn || !ratio.hidden);
+
+    const blind = bar.querySelector(".blind");
+    const buys = dcvBlindBuys();
+
+    blind.hidden = buys === null;
+    blind.textContent = buys === null ? "" : "blind buys: " + buys.length;
+}
+
+// --- Blind buys on a seller page -----------------------------------------------------------------
+//
+// Discogs shows a seller's stock a page at a time, and the bar's "blind buys only" can only thin
+// the page on screen. dinhscogvery already answered for the seller's whole mirrored stock in one
+// query (the index this page was decorated from), so the list is built from that: no clips, not
+// owned, not passed, taste first, then cheapest.
+
+// The seller's blind buys, or null off a seller page or before its rows have arrived.
+function dcvBlindBuys() {
+    const page = dcvRowsPage();
+
+    if (!page || page.kind !== "seller") {
+        return null;
+    }
+
+    const index = dcvRowsByPage.get("seller:" + page.id);
+
+    if (!index) {
+        return null;
+    }
+
+    const taste = (row) => (typeof row.taste === "number" ? row.taste : -1);
+    const price = (row) => (row.listing ? row.listing.price : Infinity);
+
+    return Array.from(index.byId.values())
+        .filter((row) => row.videos === 0 && row.state !== "owned" && row.state !== "passed")
+        .sort((a, b) => taste(b) - taste(a) || price(a) - price(b));
+}
+
+function dcvBlindToggle() {
+    const open = document.getElementById(DCV_BLIND_ID);
+
+    if (open) {
+        open.remove();
+        return;
+    }
+
+    const buys = dcvBlindBuys() || [];
+    const panel = document.createElement("div");
+    const head = document.createElement("div");
+    const close = document.createElement("button");
+    const list = document.createElement("ol");
+
+    panel.id = DCV_BLIND_ID;
+    head.className = "head";
+    head.textContent = buys.length + " blind buys · taste first";
+    close.type = "button";
+    close.textContent = "×";
+    close.title = "close";
+    close.addEventListener("click", () => panel.remove());
+    head.appendChild(close);
+    panel.appendChild(head);
+
+    for (const row of buys) {
+        list.appendChild(dcvBlindItem(row));
+    }
+
+    if (buys.length === 0) {
+        const none = document.createElement("li");
+
+        none.textContent = "nothing: every mirrored listing has clips, or is owned or passed";
+        list.appendChild(none);
+    }
+
+    panel.appendChild(list);
+    document.body.appendChild(panel);
+}
+
+function dcvBlindItem(row) {
+    const item = document.createElement("li");
+    const top = document.createElement("div");
+    const tasteBadge = document.createElement("span");
+    const link = document.createElement("a");
+    const meta = document.createElement("div");
+    const listing = row.listing;
+
+    if (row.seen) {
+        item.className = "seen";
+    }
+
+    tasteBadge.className = "taste";
+    tasteBadge.textContent = typeof row.taste === "number" ? String(row.taste) : "–";
+    tasteBadge.title = (row.tasteWhy || []).join("\n") || "taste percentile";
+    top.appendChild(tasteBadge);
+
+    // The listing when there is one (that's where the buying happens), else the release.
+    link.href = listing ? listing.url : "https://www.discogs.com/release/" + row.id;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = (row.artists || "?") + " – " + (row.title || "#" + row.id) + (row.year ? " (" + row.year + ")" : "");
+    top.appendChild(link);
+
+    if (listing) {
+        const priceText = document.createElement("span");
+
+        priceText.className = "price";
+        priceText.textContent = dcvBlindPrice(listing) + (listing.copies > 1 ? " ×" + listing.copies : "");
+        top.appendChild(priceText);
+    }
+
+    item.appendChild(top);
+
+    const bits = [];
+
+    if (listing && listing.condition) {
+        bits.push(listing.condition + (listing.sleeve ? " / " + listing.sleeve : ""));
+    }
+
+    if (row.styles.length > 0) {
+        bits.push(row.styles.join(" · "));
+    }
+
+    if (row.seen) {
+        bits.push("seen");
+    }
+
+    if (row.revisit) {
+        bits.push("revisit");
+    }
+
+    meta.className = "meta";
+    meta.textContent = bits.join(" — ");
+    item.appendChild(meta);
+
+    return item;
+}
+
+function dcvBlindPrice(listing) {
+    try {
+        return new Intl.NumberFormat(undefined, { style: "currency", currency: listing.currency }).format(listing.price);
+    } catch (error) {
+        return listing.price + " " + listing.currency;
+    }
 }
 
 // The bar's filters, over every decorated row - positive ones, like dinhscogvery's: "blind buys
@@ -247,6 +402,19 @@ function dcvRowsInjectStyle() {
         "#" + DCV_BAR_ID + " label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }",
         "#" + DCV_BAR_ID + " input { margin: 0; }",
         "#" + DCV_BAR_ID + " .status { color: #fc8181; white-space: nowrap; }",
+        "#" + DCV_BAR_ID + " .blind { padding: 0 6px; border: 0; border-radius: 4px; background: rgba(229, 62, 62, 0.3); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }",
+        "#" + DCV_BLIND_ID + " { position: fixed; left: 16px; bottom: 56px; z-index: 2147483646; width: 460px; max-width: calc(100vw - 32px); max-height: 70vh; display: flex; flex-direction: column; border-radius: 8px; background: #2d3748; color: #e2e8f0; font: 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }",
+        "#" + DCV_BLIND_ID + " .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; font-weight: 600; border-bottom: 1px solid #4a5568; }",
+        "#" + DCV_BLIND_ID + " .head button { border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; }",
+        "#" + DCV_BLIND_ID + " ol { margin: 0; padding: 4px 0; overflow-y: auto; list-style: none; }",
+        "#" + DCV_BLIND_ID + " li { padding: 5px 10px; }",
+        "#" + DCV_BLIND_ID + " li.seen { opacity: 0.6; }",
+        "#" + DCV_BLIND_ID + " li > div:first-child { display: flex; gap: 8px; align-items: baseline; }",
+        "#" + DCV_BLIND_ID + " .taste { flex: none; min-width: 24px; padding: 0 4px; border-radius: 4px; background: rgba(79, 209, 197, 0.3); text-align: center; font-weight: 600; }",
+        "#" + DCV_BLIND_ID + " a { flex: 1; color: #e2e8f0; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+        "#" + DCV_BLIND_ID + " a:hover { text-decoration: underline; }",
+        "#" + DCV_BLIND_ID + " .price { flex: none; font-weight: 600; }",
+        "#" + DCV_BLIND_ID + " .meta { margin-left: 32px; color: #a0aec0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
         "#" + DCV_BAR_ID + " .ratio { padding: 0 6px; border: 0; border-radius: 4px; background: rgba(252, 129, 129, 0.2); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }"
     ].join("\n");
 
@@ -332,6 +500,7 @@ async function dcvRowsIndexFor(page, pending) {
 
         dcvRowsAddToIndex(index, rows);
         dcvRowsByPage.set(key, index);
+        dcvRowsUpdateBar();
 
         return index;
     }
